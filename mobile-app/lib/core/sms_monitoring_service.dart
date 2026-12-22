@@ -31,11 +31,40 @@ class SmsMonitoringService {
         false;
   }
 
+  Future<bool> _requestNotificationPermission() async {
+    if (!Platform.isAndroid) {
+      return false;
+    }
+    return await _permissionChannel.invokeMethod<bool>(
+          'requestNotificationPermission',
+        ) ??
+        false;
+  }
+
+  Future<bool> _hasNotificationPermission() async {
+    if (!Platform.isAndroid) {
+      return false;
+    }
+    return await _permissionChannel.invokeMethod<bool>(
+          'hasNotificationPermission',
+        ) ??
+        false;
+  }
+
   Future<void> start({
     required ApiClient apiClient,
     required void Function(Object error) onError,
+    bool requestNotificationPermission = true,
   }) async {
     await stop();
+    final notificationPermissionGranted = requestNotificationPermission
+        ? await _requestNotificationPermission()
+        : await _hasNotificationPermission();
+    if (!notificationPermissionGranted) {
+      throw StateError(
+        'Allow notifications to keep SMS monitoring active in the background.',
+      );
+    }
     _subscription = _receiveSms.incomingSmsStream.listen(
       (message) {
         final content = message.body.trim();
@@ -46,11 +75,29 @@ class SmsMonitoringService {
       },
       onError: (Object error) => onError(error),
     );
+    try {
+      await _permissionChannel.invokeMethod<void>(
+        'startSmsMonitoringService',
+      );
+    } on PlatformException {
+      await _subscription?.cancel();
+      _subscription = null;
+      rethrow;
+    } on MissingPluginException {
+      await _subscription?.cancel();
+      _subscription = null;
+      rethrow;
+    }
   }
 
   Future<void> stop() async {
     await _subscription?.cancel();
     _subscription = null;
+    if (Platform.isAndroid) {
+      await _permissionChannel.invokeMethod<void>(
+        'stopSmsMonitoringService',
+      );
+    }
   }
 
   Future<void> _analyzeMessage(

@@ -500,9 +500,9 @@ class _ProfilePageState extends State<ProfilePage> {
       builder: (context) => AlertDialog(
         title: const Text('Enable incoming SMS monitoring?'),
         content: const Text(
-          'While the app process is alive, incoming SMS text and detected links will be sent to your configured '
-          'PaySentry backend for fraud analysis. Android may stop it, and it is not guaranteed after a device restart. '
-          'You can turn it off at any time.',
+          'Incoming SMS text and detected links will be sent to your configured PaySentry backend for fraud analysis. '
+          'A persistent notification will show while monitoring is active. Android may stop monitoring after a force-stop '
+          'or device restart. You can turn it off at any time.',
         ),
         actions: <Widget>[
           TextButton(
@@ -553,7 +553,7 @@ class _ProfilePageState extends State<ProfilePage> {
             title: const Text('Monitor incoming SMS'),
             subtitle: Text(
               widget.session.smsMonitoringError == null
-                  ? 'When enabled, message text and detected links are sent to PaySentry and recorded in fraud history.'
+                  ? 'When enabled, a persistent notification appears while message text and detected links are sent to PaySentry for analysis.'
                   : 'Last scan failed: ${_messageFor(widget.session.smsMonitoringError)}',
             ),
             value: widget.session.smsMonitoringEnabled,

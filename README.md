@@ -66,7 +66,13 @@ Set-Location 'C:\Mini project\PaySentry'
 .\scripts\start-local.ps1
 ```
 
-The script opens separate PowerShell windows for the H2 development backend, mock-bank simulator, and React dashboard, waits for the backend and frontend health checks, then opens the dashboard. The H2 database is in-memory and is reset when the backend stops; use MySQL when local persistence between restarts is needed.
+The script opens separate PowerShell windows for the H2 development backend, mock-bank simulator, and React dashboard, waits for the backend and frontend health checks, then opens the dashboard. It also prints the dashboard URL to open on a phone connected to the same Wi-Fi. If Windows Firewall blocks access, allow inbound TCP ports 5173 and 8080 on Private networks (run PowerShell as Administrator if needed):
+
+```powershell
+New-NetFirewallRule -DisplayName 'PaySentry local dashboard and API (Private)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5173,8080 -Profile Private
+```
+
+The H2 database is in-memory and is reset when the backend stops; use MySQL when local persistence between restarts is needed.
 
 The React dashboard and Flutter app both use the authenticated `/api/mobile/dashboard` and `/api/mobile/alerts` APIs for account activity and saved unified alerts. The React alert view reconnects to the authenticated WebSocket after interruptions and refreshes persisted history when an alert arrives. The configured `PAYSENTRY_CORS_ALLOWED_ORIGINS` is an exact comma-separated allowlist shared by REST and WebSocket handshakes; it must contain the dashboard origin, never `*`. For production, set it to the actual HTTPS dashboard origin(s), and set the matching `VITE_API_BASE_URL` and `VITE_WEBSOCKET_URL` to HTTPS/WSS endpoints.
 

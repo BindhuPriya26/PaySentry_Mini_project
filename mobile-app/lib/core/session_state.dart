@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_client.dart';
@@ -88,16 +89,7 @@ class SessionState extends ChangeNotifier {
     if (isAuthenticated) {
       _startSessionRefreshTimer();
       _connectRealtime();
-      if (smsMonitoringEnabled) {
-        if (await _smsMonitoringService.hasPermission()) {
-          await _startSmsMonitoring();
-        } else {
-          smsMonitoringEnabled = false;
-          smsMonitoringError =
-              StateError('SMS permission was revoked. Enable monitoring again to grant permission.');
-          await _storage.delete(key: _smsMonitoringKey);
-        }
-      }
+      await _restoreSmsMonitoring();
     }
   }
 
@@ -140,10 +132,10 @@ class SessionState extends ChangeNotifier {
       if (!permissionGranted) {
         return false;
       }
+      await _startSmsMonitoring();
       await _storage.write(key: _smsMonitoringKey, value: 'true');
       smsMonitoringEnabled = true;
       smsMonitoringError = null;
-      await _startSmsMonitoring();
     } else {
       await _smsMonitoringService.stop();
       await _storage.delete(key: _smsMonitoringKey);
@@ -173,14 +165,7 @@ class SessionState extends ChangeNotifier {
     _connectRealtime();
     await _pushNotificationService.register(_apiClient);
     if (smsMonitoringEnabled) {
-      if (await _smsMonitoringService.hasPermission()) {
-        await _startSmsMonitoring();
-      } else {
-        smsMonitoringEnabled = false;
-        smsMonitoringError =
-            StateError('SMS permission was revoked. Enable monitoring again to grant permission.');
-        await _storage.delete(key: _smsMonitoringKey);
-      }
+      await _restoreSmsMonitoring();
     }
     notifyListeners();
   }
@@ -196,8 +181,10 @@ class SessionState extends ChangeNotifier {
     );
     final newToken = response['token'] as String?;
     final newRefreshToken = response['refreshToken'] as String?;
-    if (newToken == null || newToken.isEmpty ||
-        newRefreshToken == null || newRefreshToken.isEmpty) {
+    if (newToken == null ||
+        newToken.isEmpty ||
+        newRefreshToken == null ||
+        newRefreshToken.isEmpty) {
       throw StateError('The server did not return a valid refreshed session.');
     }
     token = newToken;
@@ -226,13 +213,40 @@ class SessionState extends ChangeNotifier {
     );
   }
 
-  Future<void> _startSmsMonitoring() async {
+  Future<void> _restoreSmsMonitoring() async {
+    try {
+      if (!await _smsMonitoringService.hasPermission()) {
+        throw StateError(
+          'SMS permission was revoked. Enable monitoring again to grant permission.',
+        );
+      }
+      await _startSmsMonitoring(requestNotificationPermission: false);
+    } on PlatformException catch (error) {
+      await _disableRestoredSmsMonitoring(error);
+    } on MissingPluginException catch (error) {
+      await _disableRestoredSmsMonitoring(error);
+    } on StateError catch (error) {
+      await _disableRestoredSmsMonitoring(error);
+    }
+  }
+
+  Future<void> _disableRestoredSmsMonitoring(Object error) async {
+    await _smsMonitoringService.stop();
+    smsMonitoringEnabled = false;
+    smsMonitoringError = error;
+    await _storage.delete(key: _smsMonitoringKey);
+  }
+
+  Future<void> _startSmsMonitoring({
+    bool requestNotificationPermission = true,
+  }) async {
     await _smsMonitoringService.start(
       apiClient: _apiClient,
       onError: (error) {
         smsMonitoringError = error;
         notifyListeners();
       },
+      requestNotificationPermission: requestNotificationPermission,
     );
   }
 
@@ -274,7 +288,8 @@ class SessionState extends ChangeNotifier {
       if (error.response?.statusCode == 401) {
         await _expireSession();
       } else {
-        debugPrint('PaySentry session refresh failed; the saved session will be retried.');
+        debugPrint(
+            'PaySentry session refresh failed; the saved session will be retried.');
       }
     }
   }

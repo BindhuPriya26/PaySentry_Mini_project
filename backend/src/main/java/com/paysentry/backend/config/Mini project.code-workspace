@@ -1,0 +1,11 @@
+{
+	"folders": [
+		{
+			"path": "../../../../../../../../.."
+		}
+	],
+	"settings": {
+		"chat.disableAIFeatures": false,
+		"java.compile.nullAnalysis.mode": "disabled"
+	}
+}
